@@ -1,5 +1,7 @@
 FROM python:3.10
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
-COPY . /app/
-RUN pip3 install -r requirements.txt
+COPY requirements.lock ./
+RUN pip3 install --no-cache-dir -r requirements.lock && pip3 check
+COPY . .
 CMD ["python3", "bot.py"]
