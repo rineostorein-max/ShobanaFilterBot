@@ -20,6 +20,7 @@ import tgcrypto
 from pyrogram import Client, __version__
 from pyrogram.types import BotCommand
 from pyrogram.raw.all import layer
+from pyrogram.errors import RPCError
 from database.ia_filterdb import Media
 from database.users_chats_db import db
 from info import SESSION, API_ID, API_HASH, BOT_TOKEN, LOG_STR, LOG_CHANNEL, KEEP_ALIVE_URL, DEFAULT_AUTH_CHANNELS
@@ -38,7 +39,7 @@ pyroutils.MIN_CHANNEL_ID = -100999999999999
 from plugins.webcode import bot_run
 from plugins.new_updates import run_daily_summary
 
-PORT_CODE = environ.get("PORT", "8080")
+PORT_CODE = int(environ.get("PORT", "8080"))
 
 
 BOT_COMMANDS = [
@@ -73,8 +74,8 @@ async def keep_alive():
     async with aiohttp.ClientSession() as session:
         while True:
             try:
-                await session.get(KEEP_ALIVE_URL)
-                logging.info("Sent keep-alive request.")
+                async with session.get(KEEP_ALIVE_URL, timeout=aiohttp.ClientTimeout(total=8)) as response:
+                    response.raise_for_status()
             except Exception as e:
                 logging.error(f"Keep-alive request failed: {e}")
             await asyncio.sleep(111)
@@ -93,11 +94,19 @@ class Bot(Client):
             sleep_threshold=5,
         )
 
+    async def notify_log_channel(self, message):
+        try:
+            await self.send_message(chat_id=LOG_CHANNEL, text=message)
+        except RPCError as error:
+            # A Telegram logging permission issue is not a poller failure.
+            logging.warning("Unable to post to the configured LOG_CHANNEL (%s).",
+                            type(error).__name__)
+
     async def kulasthree(self):
         while True:
             await asyncio.sleep(24 * 60 * 60)
             logging.info("🔄 Bot is restarting")
-            await self.send_message(chat_id=LOG_CHANNEL, text="🔄 Bot is restarting ...")
+            await self.notify_log_channel("🔄 Bot is restarting ...")
             os.execl(sys.executable, sys.executable, *sys.argv)
 
     async def start(self, **kwargs):
@@ -119,7 +128,7 @@ class Bot(Client):
         logging.info(LOG_STR)
         await self.set_bot_commands(BOT_COMMANDS)
         logging.info("Bot commands synced successfully.")
-        await self.send_message(chat_id=LOG_CHANNEL, text=script.RESTART_TXT)
+        await self.notify_log_channel(script.RESTART_TXT)
 
         print("mntg4u</>")
 
@@ -127,10 +136,11 @@ class Bot(Client):
         today = date.today()
         now = datetime.now(tz)
         time = now.strftime("%H:%M:%S %p")
-        await self.send_message(chat_id=LOG_CHANNEL, text=script.RESTART_GC_TXT.format(today, time))
+        await self.notify_log_channel(script.RESTART_GC_TXT.format(today, time))
 
         asyncio.create_task(self.kulasthree())
-        asyncio.create_task(keep_alive())
+        if KEEP_ALIVE_URL:
+            asyncio.create_task(keep_alive())
         asyncio.create_task(run_daily_summary(self))
 
         client = webserver.AppRunner(await bot_run())
@@ -159,5 +169,5 @@ class Bot(Client):
                 current += 1
 
 
-app = Bot()
-app.run()
+if __name__ == "__main__":
+    Bot().run()
