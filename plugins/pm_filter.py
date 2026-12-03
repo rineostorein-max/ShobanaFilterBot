@@ -47,6 +47,11 @@ async def _delete_user_search_message(message):
 
 
 async def _send_pm_search_redirect(message):
+    if not PM_SEARCH_GROUP_LINK:
+        await message.reply_text(
+            "Search is available in the Telegram group where this bot is installed."
+        )
+        return
     text = PM_SEARCH_REDIRECT_TEXT.format(group_link=PM_SEARCH_GROUP_LINK)
     buttons = InlineKeyboardMarkup([[
         InlineKeyboardButton("👇 Join / Open Group", url=PM_SEARCH_GROUP_LINK)
